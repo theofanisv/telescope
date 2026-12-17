@@ -10,10 +10,61 @@ use Laravel\Telescope\EntryUpdate;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\IncomingExceptionEntry;
 use Laravel\Telescope\Storage\DatabaseEntriesRepository;
+use Laravel\Telescope\Storage\EntryQueryOptions;
 use Laravel\Telescope\Tests\FeatureTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class DatabaseEntriesRepositoryTest extends FeatureTestCase
 {
+    public static function tagSearchProvider()
+    {
+        return [
+            'One tag' => ['a', ['ab', 'ac']],
+            'Any of the tags' => ['a, d', ['ab', 'ac', 'd']],
+            'All of the tags' => ['a & b', ['ab']],
+            'All of the tags with a doubled operator' => ['a && b', ['ab']],
+            'A tag and any of two others' => ['a & b, c', ['ab', 'ac']],
+            'Any of two tags and another' => ['b, c & a', ['ab', 'ac']],
+            'Tags no entry has together' => ['a & d', []],
+            'A tag with a space inside' => ['x y & a', ['ab']],
+            'A trailing comma' => ['a, ', ['ab', 'ac']],
+            'A trailing operator and comma' => ['a & , ', ['ab', 'ac']],
+            'A leading operator' => [' & a', ['ab', 'ac']],
+        ];
+    }
+
+    /**
+     * @dataProvider tagSearchProvider
+     */
+    #[DataProvider('tagSearchProvider')]
+    public function test_get_filters_by_a_tag_search($search, $expected)
+    {
+        $entries = [
+            'ab' => ['a', 'b', 'x y'],
+            'ac' => ['a', 'c'],
+            'bc' => ['b', 'c'],
+            'd' => ['d'],
+            'blank' => [''],
+        ];
+
+        $sequence = 0;
+
+        foreach ($entries as $name => $tags) {
+            $entry = EntryModelFactory::new()->create(['sequence' => ++$sequence, 'content' => ['name' => $name]]);
+
+            DB::table('telescope_entries_tags')->insert(array_map(function ($tag) use ($entry) {
+                return ['entry_uuid' => $entry->uuid, 'tag' => $tag];
+            }, $tags));
+        }
+
+        $found = (new DatabaseEntriesRepository('testbench'))
+            ->get(null, (new EntryQueryOptions)->tag($search))
+            ->map(fn ($entry) => $entry->content['name'])
+            ->sort()->values()->all();
+
+        $this->assertSame($expected, $found);
+    }
+
     public function test_find_entry_by_uuid()
     {
         $entry = EntryModelFactory::new()->create();

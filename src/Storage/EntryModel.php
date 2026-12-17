@@ -107,7 +107,9 @@ class EntryModel extends Model
     }
 
     /**
-     * Scope the query for the given type.
+     * Scope the query for the given tags.
+     *
+     * An "&" separates the tags an entry must all have and a "," separates alternatives: "a & b, c".
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @param  \Laravel\Telescope\Storage\EntryQueryOptions  $options
@@ -116,18 +118,18 @@ class EntryModel extends Model
     protected function whereTag($query, EntryQueryOptions $options)
     {
         $query->when($options->tag, function ($query, $tag) {
-            $tags = collect(explode(',', $tag))->map(fn ($tag) => trim($tag));
-
-            if ($tags->isEmpty()) {
-                return $query;
-            }
-
-            return $query->whereIn('uuid', function ($query) use ($tags) {
-                $query->select('entry_uuid')->from('telescope_entries_tags')
-                    ->whereIn('entry_uuid', function ($query) use ($tags) {
+            collect(explode('&', $tag))
+                ->map(function ($group) {
+                    return collect(explode(',', $group))->map(fn ($tag) => trim($tag))->filter(fn ($tag) => $tag !== '');
+                })
+                ->filter->isNotEmpty()
+                ->each(function ($tags) use ($query) {
+                    $query->whereIn('uuid', function ($query) use ($tags) {
                         $query->select('entry_uuid')->from('telescope_entries_tags')->whereIn('tag', $tags->all());
                     });
-            });
+                });
+
+            return $query;
         });
 
         return $this;

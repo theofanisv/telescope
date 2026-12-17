@@ -112,7 +112,7 @@ export default {
             const {signal} = this.requestController;
 
             return axios.post(Telescope.basePath + '/telescope-api/' + this.resource +
-                    '?tag=' + this.tag +
+                    '?tag=' + encodeURIComponent(this.tag) +
                     '&before=' + this.lastEntryIndex +
                     '&take=' + this.entriesPerRequest +
                     '&family_hash=' + this.familyHash,
@@ -156,7 +156,7 @@ export default {
 
             this.newEntriesTimeout = setTimeout(() => {
                 axios.post(Telescope.basePath + '/telescope-api/' + this.resource +
-                        '?tag=' + this.tag +
+                        '?tag=' + encodeURIComponent(this.tag) +
                         '&take=1' +
                         '&family_hash=' + this.familyHash,
                         null, {signal}
