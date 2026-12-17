@@ -13,15 +13,21 @@ This is [theofanisv/telescope](https://github.com/theofanisv/telescope): Laravel
 
 ### What it adds
 
-**Search by several tags at once**, in the dashboard's search box and in `telescope:list --tag=`:
+**Search by several tags at once, or without a tag**, in the dashboard's search box and in `telescope:list --tag=`:
 
 | Search | Finds the entries tagged |
 | --- | --- |
 | `a & b` (or `a && b`) | `a` and `b` |
 | `a, b` | `a` or `b` |
 | `a & b, c` | `a`, and `b` or `c` |
+| `a & !b` | `a` and not `b` |
+| `!a & !b` | neither `a` nor `b` |
 
-A tag that itself contains `&` or `,` cannot be searched for.
+A `!` belongs to the one tag after it, so `!a, b` finds the entries without `a` or with `b`. A tag that itself contains `&` or `,`, or starts with `!`, cannot be searched for.
+
+A search starts from the tags it has to find. When every part between `&` has a `!` in it (`!a`, `a, !b`, `!a & !b`), there is none, and it reads the entries from the newest backwards until it has a page: all of them when little matches. One tag to find beside the `!`, as in `a & !b`, keeps it fast.
+
+In a shell, put the value in single quotes (`--tag='slow & !Auth:42'`): an interactive bash or zsh expands a `!` inside double quotes.
 
 ### Installing it
 
@@ -41,7 +47,7 @@ Composer then takes `laravel/telescope` from this repository instead of Packagis
 
 ### Versions
 
-A release is tagged as the upstream release it is built on, plus one more number: `v5.29.0.1` is the first release on top of upstream's `v5.29.0`, and `v5.29.0.2` would be the next. Only these tags are pushed here. Upstream's own tags are never pushed, because a newer one would outrank them and Composer would install the official code.
+A release is tagged as the upstream release it is built on, plus one more number: `v5.29.0.1` is the first release on top of upstream's `v5.29.0` and `v5.29.0.2` the second. Only these tags are pushed here. Upstream's own tags are never pushed, because a newer one would outrank them and Composer would install the official code.
 
 ### Taking a new upstream release
 

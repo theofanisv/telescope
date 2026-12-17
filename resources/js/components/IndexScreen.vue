@@ -318,8 +318,8 @@ export default {
                     type="text"
                     class="form-control w-100"
                     id="searchInput"
-                    placeholder="Search tags: a &amp; b, c"
-                    title="Use &amp; between tags an entry must all have and a comma between alternatives. Example: entrance &amp; status:4xx, status:5xx"
+                    placeholder="Search tags: a &amp; b, c &amp; !d"
+                    title="Use &amp; between tags an entry must all have, a comma between alternatives and ! before a tag it must not have. Example: entrance &amp; status:4xx, status:5xx &amp; !Auth:1"
                     v-model="tag"
                     @input.stop="search"
                 />
