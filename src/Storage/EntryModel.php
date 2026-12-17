@@ -110,6 +110,7 @@ class EntryModel extends Model
      * Scope the query for the given tags.
      *
      * An "&" separates the tags an entry must all have and a "," separates alternatives: "a & b, c".
+     * A "!" in front of a tag asks for the entries without it: "a & !b".
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @param  \Laravel\Telescope\Storage\EntryQueryOptions  $options
@@ -118,14 +119,20 @@ class EntryModel extends Model
     protected function whereTag($query, EntryQueryOptions $options)
     {
         $query->when($options->tag, function ($query, $tag) {
+            $tagged = fn ($tags) => fn ($query) => $query->select('entry_uuid')->from('telescope_entries_tags')->whereIn('tag', $tags);
+
             collect(explode('&', $tag))
                 ->map(function ($group) {
-                    return collect(explode(',', $group))->map(fn ($tag) => trim($tag))->filter(fn ($tag) => $tag !== '');
+                    return collect(explode(',', $group))->map(fn ($tag) => trim($tag))->filter(fn ($tag) => ltrim($tag, '! ') !== '');
                 })
                 ->filter->isNotEmpty()
-                ->each(function ($tags) use ($query) {
-                    $query->whereIn('uuid', function ($query) use ($tags) {
-                        $query->select('entry_uuid')->from('telescope_entries_tags')->whereIn('tag', $tags->all());
+                ->each(function ($tags) use ($query, $tagged) {
+                    [$without, $with] = $tags->partition(fn ($tag) => $tag[0] === '!');
+
+                    $query->where(function ($query) use ($with, $without, $tagged) {
+                        $query->when($with->isNotEmpty(), fn ($query) => $query->whereIn('uuid', $tagged($with->all())));
+
+                        $without->each(fn ($tag) => $query->orWhereNotIn('uuid', $tagged([ltrim($tag, '! ')])));
                     });
                 });
 

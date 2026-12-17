@@ -30,6 +30,13 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
             'A trailing comma' => ['a, ', ['ab', 'ac']],
             'A trailing operator and comma' => ['a & , ', ['ab', 'ac']],
             'A leading operator' => [' & a', ['ab', 'ac']],
+            'Without a tag' => ['!a', ['bc', 'blank', 'd', 'none']],
+            'A tag without another' => ['a & ! x y', ['ac']],
+            'Without either tag' => ['!a & !d', ['bc', 'blank', 'none']],
+            'Without one tag or without another' => ['!b, !c', ['ab', 'ac', 'blank', 'd', 'none']],
+            'Without one of two tags, and another' => ['!b, !c & a', ['ab', 'ac']],
+            'A tag, or without another' => ['d, !b', ['ac', 'blank', 'd', 'none']],
+            'A trailing exclamation mark' => ['!a & !', ['bc', 'blank', 'd', 'none']],
         ];
     }
 
@@ -45,6 +52,7 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
             'bc' => ['b', 'c'],
             'd' => ['d'],
             'blank' => [''],
+            'none' => [],
         ];
 
         $sequence = 0;

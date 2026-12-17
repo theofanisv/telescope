@@ -23,7 +23,7 @@ class ListCommand extends Command
      */
     protected $signature = 'telescope:list
         {type? : Entry type (omit or pass an invalid type to list the valid ones)}
-        {--tag= : Filter by tags ("a & b" has both, "a, b" has either)}
+        {--tag= : Filter by tags (\'a & b\' has both, \'a, b\' has either, \'!a\' lacks it)}
         {--batch= : Filter by batch ID}
         {--family= : Filter by family hash}
         {--limit=20 : Max entries to show}
