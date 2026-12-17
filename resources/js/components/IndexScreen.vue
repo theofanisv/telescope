@@ -304,7 +304,7 @@ export default {
         <div class="card-header d-flex align-items-center justify-content-between">
             <h2 class="h6 m-0">{{ title }}</h2>
 
-            <div class="form-control-with-icon w-25" v-if="!hideSearch && (tag || entries.length > 0)">
+            <div class="form-control-with-icon w-50" v-if="!hideSearch && (tag || entries.length > 0)">
                 <div class="icon-wrapper">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" class="icon">
                         <path
@@ -318,7 +318,8 @@ export default {
                     type="text"
                     class="form-control w-100"
                     id="searchInput"
-                    placeholder="Search Tag"
+                    placeholder="Search tags: a &amp; b, c"
+                    title="Use &amp; between tags an entry must all have and a comma between alternatives. Example: entrance &amp; status:4xx, status:5xx"
                     v-model="tag"
                     @input.stop="search"
                 />

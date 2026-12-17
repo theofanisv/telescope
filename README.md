@@ -7,6 +7,58 @@
 <a href="https://packagist.org/packages/laravel/telescope"><img src="https://img.shields.io/packagist/l/laravel/telescope" alt="License"></a>
 </p>
 
+## About this fork
+
+This is [theofanisv/telescope](https://github.com/theofanisv/telescope): Laravel Telescope with additions for debugging in production. It keeps the package name `laravel/telescope` and its namespace, so it replaces the official package without any other change in a project. The work is on the `enhanced` branch.
+
+### What it adds
+
+**Search by several tags at once**, in the dashboard's search box and in `telescope:list --tag=`:
+
+| Search | Finds the entries tagged |
+| --- | --- |
+| `a & b` (or `a && b`) | `a` and `b` |
+| `a, b` | `a` or `b` |
+| `a & b, c` | `a`, and `b` or `c` |
+
+A tag that itself contains `&` or `,` cannot be searched for.
+
+### Installing it
+
+Add the repository to the project's `composer.json`, then update the package:
+
+```json
+"repositories": [
+    {"type": "vcs", "url": "https://github.com/theofanisv/telescope"}
+]
+```
+
+```bash
+composer update laravel/telescope
+```
+
+Composer then takes `laravel/telescope` from this repository instead of Packagist. The compiled dashboard is part of the package, so there is nothing to publish.
+
+### Versions
+
+A release is tagged as the upstream release it is built on, plus one more number: `v5.29.0.1` is the first release on top of upstream's `v5.29.0`, and `v5.29.0.2` would be the next. Only these tags are pushed here. Upstream's own tags are never pushed, because a newer one would outrank them and Composer would install the official code.
+
+### Taking a new upstream release
+
+```bash
+git fetch upstream --tags              # upstream is https://github.com/laravel/telescope.git
+git switch enhanced
+git merge v5.30.0                      # the new upstream release; it stops on dist/app.js
+composer update && npm ci              # this repository has no composer.lock
+npm run build                          # writes dist/ again from the merged sources
+vendor/bin/phpunit; npm test
+git add dist && git commit --no-edit   # concludes the merge
+git tag v5.30.0.1
+git push origin enhanced v5.30.0.1     # never `git push --tags`
+```
+
+The merge stops on `dist/app.js` because both sides rebuild that file, and the build resolves it. When a merge goes through by itself, commit the rebuilt `dist/`, if it changed, as "Compile assets" instead. `QueryWatcherTest::test_query_watcher_can_tag_slow_queries` is upstream's and expects a 300-row insert to take more than 0.2 ms, so it can fail on a fast machine; every other test must pass.
+
 ## Introduction
 
 Laravel Telescope is an elegant debug assistant for the Laravel framework. Telescope provides insight into the requests coming into your application, exceptions, log entries, database queries, queued jobs, mail, notifications, cache operations, scheduled tasks, variable dumps and more. Telescope makes a wonderful companion to your local Laravel development environment.
