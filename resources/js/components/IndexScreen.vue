@@ -15,6 +15,8 @@ export default {
     data() {
         return {
             tag: '',
+            time: '',
+            timeError: '',
             familyHash: '',
             entries: [],
             ready: false,
@@ -38,6 +40,18 @@ export default {
     },
 
 
+    computed: {
+        /**
+         * What the time field accepts, and whose clock it means.
+         */
+        timeHelp() {
+            return 'The entries recorded at a time or within a period, by the application\'s clock (' + Telescope.timezone + '). ' +
+                'A day, an hour, a minute or a second: 2026-03-01, 2026-03-01 13, 2026-03-01 13:32. ' +
+                'A period, its last time included: 2026-03-01 13:00 - 2026-03-01 15:00. Without a date it is today\'s: 13:00 - 15:00';
+        },
+    },
+
+
     /**
      * Prepare the component.
      */
@@ -47,6 +61,8 @@ export default {
         this.familyHash = this.$route.query.family_hash || '';
 
         this.tag = this.$route.query.tag || '';
+
+        this.time = this.$route.query.time || '';
 
         this.loadEntries((entries) => {
             this.entries = entries;
@@ -93,6 +109,8 @@ export default {
 
             this.tag = this.$route.query.tag || '';
 
+            this.time = this.$route.query.time || '';
+
             this.ready = false;
 
             this.loadEntries((entries) => {
@@ -111,14 +129,18 @@ export default {
         loadEntries(after){
             const {signal} = this.requestController;
 
+            // The search that ran is the address's. The fields may hold one that is still being typed...
             return axios.post(Telescope.basePath + '/telescope-api/' + this.resource +
-                    '?tag=' + encodeURIComponent(this.tag) +
+                    '?tag=' + encodeURIComponent(this.$route.query.tag || '') +
                     '&before=' + this.lastEntryIndex +
                     '&take=' + this.entriesPerRequest +
-                    '&family_hash=' + this.familyHash,
+                    '&family_hash=' + this.familyHash +
+                    '&time=' + encodeURIComponent(this.$route.query.time || ''),
                     null, {signal}
             ).then(response => {
                 if (signal.aborted) return;
+
+                this.timeError = '';
 
                 this.lastEntryIndex = response.data.entries.length ? _.last(response.data.entries).sequence : this.lastEntryIndex;
 
@@ -128,7 +150,7 @@ export default {
 
                 if (_.isFunction(after)) {
                     after(
-                            this.familyHash || this.showAllFamily ? response.data.entries : _.uniqBy(response.data.entries, entry => entry.family_hash || _.uniqueId())
+                            this.familyHash || this.showAllFamily || this.$route.query.time ? response.data.entries : _.uniqBy(response.data.entries, entry => entry.family_hash || _.uniqueId())
                     );
                 }
             }).catch(error => {
@@ -137,6 +159,14 @@ export default {
                 this.ready = true;
                 this.loadingNewEntries = false;
                 this.loadingMoreEntries = false;
+
+                // The server could not read the time: its reason stands where the entries would...
+                if (error.response && error.response.status === 422) {
+                    this.entries = [];
+                    this.timeError = error.response.data.message;
+
+                    return;
+                }
 
                 if (!this.mayRetry(error, signal)) return;
 
@@ -156,9 +186,10 @@ export default {
 
             this.newEntriesTimeout = setTimeout(() => {
                 axios.post(Telescope.basePath + '/telescope-api/' + this.resource +
-                        '?tag=' + encodeURIComponent(this.tag) +
+                        '?tag=' + encodeURIComponent(this.$route.query.tag || '') +
                         '&take=1' +
-                        '&family_hash=' + this.familyHash,
+                        '&family_hash=' + this.familyHash +
+                        '&time=' + encodeURIComponent(this.$route.query.time || ''),
                         null, {signal}
                 ).then(response => {
                     if (!signal.aborted) {
@@ -205,7 +236,7 @@ export default {
                 this.hasNewEntries = false;
                 this.lastEntryIndex = '';
 
-                this.$router.push({query: _.assign({}, this.$route.query, {tag: this.tag})});
+                this.$router.push({query: _.assign({}, this.$route.query, {tag: this.tag, time: this.time})});
             });
         },
 
@@ -286,7 +317,8 @@ export default {
          */
         focusOnSearch(){
             document.onkeyup = event => {
-                if (event.which === 191 || event.keyCode === 191) {
+                // A slash typed into a field is text, not the shortcut...
+                if ((event.which === 191 || event.keyCode === 191) && event.target.tagName !== 'INPUT') {
                     let searchInput = document.getElementById("searchInput");
 
                     if (searchInput) {
@@ -304,25 +336,49 @@ export default {
         <div class="card-header d-flex align-items-center justify-content-between">
             <h2 class="h6 m-0">{{ title }}</h2>
 
-            <div class="form-control-with-icon w-50" v-if="!hideSearch && (tag || entries.length > 0)">
-                <div class="icon-wrapper">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" class="icon">
-                        <path
-                            fill-rule="evenodd"
-                            d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
-                            clip-rule="evenodd"
-                        />
-                    </svg>
+            <div class="d-flex w-75" v-if="!hideSearch">
+                <div class="form-control-with-icon flex-grow-1">
+                    <div class="icon-wrapper">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" class="icon">
+                            <path
+                                fill-rule="evenodd"
+                                d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
+                                clip-rule="evenodd"
+                            />
+                        </svg>
+                    </div>
+                    <input
+                        type="text"
+                        class="form-control w-100"
+                        id="searchInput"
+                        placeholder="Search tags: a &amp; b, c &amp; !d"
+                        title="Use &amp; between tags an entry must all have, a comma between alternatives and ! before a tag it must not have. Example: entrance &amp; status:4xx, status:5xx &amp; !Auth:1"
+                        v-model="tag"
+                        @input.stop="search"
+                    />
                 </div>
-                <input
-                    type="text"
-                    class="form-control w-100"
-                    id="searchInput"
-                    placeholder="Search tags: a &amp; b, c &amp; !d"
-                    title="Use &amp; between tags an entry must all have, a comma between alternatives and ! before a tag it must not have. Example: entrance &amp; status:4xx, status:5xx &amp; !Auth:1"
-                    v-model="tag"
-                    @input.stop="search"
-                />
+
+                <div class="form-control-with-icon ml-2" style="width: 17rem">
+                    <div class="icon-wrapper">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" class="icon">
+                            <path
+                                fill-rule="evenodd"
+                                d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 000-1.5h-3.25V5z"
+                                clip-rule="evenodd"
+                            />
+                        </svg>
+                    </div>
+                    <input
+                        type="text"
+                        class="form-control w-100"
+                        :class="{'is-invalid': timeError}"
+                        id="timeInput"
+                        placeholder="Time: 2026-03-01 13:32"
+                        :title="timeHelp"
+                        v-model="time"
+                        @input.stop="search"
+                    />
+                </div>
             </div>
         </div>
 
@@ -367,7 +423,8 @@ export default {
                 ></path>
             </svg>
 
-            <span>We didn't find anything - just empty space.</span>
+            <span v-if="timeError" class="text-center">{{ timeError }}</span>
+            <span v-else>We didn't find anything - just empty space.</span>
         </div>
 
         <table

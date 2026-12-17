@@ -29,6 +29,23 @@ A search starts from the tags it has to find. When every part between `&` has a 
 
 In a shell, put the value in single quotes (`--tag='slow & !Auth:42'`): an interactive bash or zsh expands a `!` inside double quotes.
 
+**Search by time**, in the dashboard's time field beside the search box and in `telescope:list --time=`:
+
+| Time | Finds the entries recorded |
+| --- | --- |
+| `2026-03-01` | on that day |
+| `2026-03-01 13` | in that hour |
+| `2026-03-01 13:32` | in that minute |
+| `2026-03-01 13:32:05` | in that second |
+| `2026-03-01 13:00 - 2026-03-01 15:00` | from 13:00 to the end of 15:00 |
+| `13:32` or `13:00 - 15:00` | today, in that minute or period |
+
+A period includes its last day, hour, minute or second, and its end takes the date of its start when it has none: `2026-03-01 13:00 - 15:00`. Times are read by the application's clock (`app.timezone`), the one the entries were recorded by, and the field's tooltip names it. The tags and the time narrow the same list, which then shows each entry's clock time instead of its age. A search by time lists every occurrence of an exception, each on its own row, where the list otherwise shows one row for all of them.
+
+A text that is not a time is refused with the reason: the dashboard shows it where the entries would be and the command prints it.
+
+A search by time first reads the time index for its period, to learn which entries the period spans, and lists only among those. Its cost therefore grows with the entries of the period, not with the table: a minute, an hour or a day is immediate, and a whole month of a busy application is where it starts to show.
+
 ### Installing it
 
 Add the repository to the project's `composer.json`, then update the package:

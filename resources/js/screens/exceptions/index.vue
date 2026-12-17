@@ -7,7 +7,7 @@ export default {}
         <template #table-header>
             <tr>
                 <th scope="col" v-if="!$route.query.family_hash">Type</th>
-                <th scope="col" class="text-right" v-if="!$route.query.family_hash && !$route.query.tag">#</th>
+                <th scope="col" class="text-right" v-if="!$route.query.family_hash && !$route.query.tag && !$route.query.time">#</th>
                 <th scope="col" v-if="$route.query.family_hash">Message</th>
                 <th scope="col" class="text-right">Happened</th>
                 <th scope="col">Resolved</th>
@@ -22,7 +22,7 @@ export default {}
                 <small class="text-muted">{{ truncate(slotProps.entry.content.message, 100) }}</small>
             </td>
 
-            <td class="table-fit text-right text-muted" v-if="!$route.query.family_hash && !$route.query.tag">
+            <td class="table-fit text-right text-muted" v-if="!$route.query.family_hash && !$route.query.tag && !$route.query.time">
                 <span>{{ slotProps.entry.content.occurrences }}</span>
             </td>
 
