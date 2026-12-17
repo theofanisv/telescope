@@ -67,6 +67,7 @@ class EntryModel extends Model
         $this->whereType($query, $type)
                 ->whereBatchId($query, $options)
                 ->whereTag($query, $options)
+                ->whereRecorded($query, $options)
                 ->whereFamilyHash($query, $options)
                 ->whereBeforeSequence($query, $options)
                 ->filter($query, $options);
@@ -143,6 +144,33 @@ class EntryModel extends Model
     }
 
     /**
+     * Scope the query for the time or the period the entries were recorded in.
+     *
+     * The entries are listed by sequence and a period is found by time. Its lowest and highest
+     * sequence are looked up first, so that the database reads no entry outside them for the list.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @param  \Laravel\Telescope\Storage\EntryQueryOptions  $options
+     * @return $this
+     */
+    protected function whereRecorded($query, EntryQueryOptions $options)
+    {
+        $query->when($options->recorded, function ($query, $recorded) {
+            $within = fn ($query) => $query
+                ->where('created_at', '>=', $recorded[0])
+                ->where('created_at', '<', $recorded[1]);
+
+            $sequences = $within($query->getQuery()->newQuery()->from($this->getTable()))
+                ->selectRaw('min(sequence) as lowest, max(sequence) as highest')
+                ->first();
+
+            return $within($query)->whereBetween('sequence', [$sequences->lowest, $sequences->highest]);
+        });
+
+        return $this;
+    }
+
+    /**
      * Scope the query for the given type.
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
@@ -183,7 +211,7 @@ class EntryModel extends Model
      */
     protected function filter($query, EntryQueryOptions $options)
     {
-        if ($options->familyHash || $options->tag || $options->batchId) {
+        if ($options->familyHash || $options->tag || $options->recorded || $options->batchId) {
             return $this;
         }
 

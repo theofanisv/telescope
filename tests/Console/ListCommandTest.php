@@ -68,6 +68,33 @@ class ListCommandTest extends FeatureTestCase
         $this->assertStringNotContainsString('/untagged', $output);
     }
 
+    public function test_list_filters_by_time()
+    {
+        $this->createRequest(['uri' => '/then'], ['created_at' => '2026-03-01 13:32:10']);
+        $this->createRequest(['uri' => '/later'], ['created_at' => '2026-03-01 13:33:00']);
+
+        Artisan::call('telescope:list', ['type' => 'request', '--time' => '2026-03-01 13:32']);
+        $output = Artisan::output();
+
+        $this->assertStringContainsString('/then', $output);
+        $this->assertStringNotContainsString('/later', $output);
+
+        // When it was recorded, which says more here than how long ago...
+        $this->assertStringContainsString('2026-03-01 13:32:10', $output);
+    }
+
+    public function test_list_rejects_an_unreadable_time()
+    {
+        $this->createRequest();
+
+        $this->assertSame(1, $this->artisan('telescope:list', ['--time' => 'yesterday']));
+
+        $output = Artisan::output();
+
+        $this->assertStringContainsString('The time must be', $output);
+        $this->assertStringNotContainsString('/test', $output);
+    }
+
     public function test_list_pages_backwards_with_the_before_cursor()
     {
         $this->createRequest(['uri' => '/older'], ['sequence' => 1]);
