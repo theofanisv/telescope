@@ -178,7 +178,27 @@ export default {
                     <tbody>
                         <tr>
                             <td class="table-fit text-muted">Time</td>
-                            <td>{{ localTime(entry.created_at) }} ({{ timeAgo(entry.created_at) }})</td>
+                            <td>
+                                <router-link
+                                    v-if="resource !== 'batches'"
+                                    :to="{
+                                        name: resource,
+                                        query: { time: minuteOf(entry.created_at) },
+                                    }"
+                                    :title="
+                                        'The entries of this type recorded at ' +
+                                        minuteOf(entry.created_at) +
+                                        ' (' +
+                                        Telescope.timezone +
+                                        ')'
+                                    "
+                                    class="control-action"
+                                >
+                                    {{ localTime(entry.created_at) }}
+                                </router-link>
+                                <template v-else>{{ localTime(entry.created_at) }}</template>
+                                ({{ timeAgo(entry.created_at) }})
+                            </td>
                         </tr>
 
                         <tr>
