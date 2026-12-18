@@ -8,6 +8,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Telescope\Database\Factories\EntryModelFactory;
 use Laravel\Telescope\EntryType;
 use Laravel\Telescope\Http\Middleware\Authorize;
+use Laravel\Telescope\Storage\EntryModel;
 use Laravel\Telescope\Tests\FeatureTestCase;
 use Orchestra\Testbench\Http\Middleware\VerifyCsrfToken;
 use PHPUnit\Framework\Assert as PHPUnit;
@@ -93,6 +94,22 @@ class RouteTest extends FeatureTestCase
             ->assertSuccessful()
             ->assertJsonCount(1, 'entries')
             ->assertJsonExactFragment($third->uuid, 'entries.0.id');
+    }
+
+    public function test_an_entry_to_ask_after_that_is_beyond_the_newest_one_is_ignored()
+    {
+        $newest = EntryModelFactory::new()->count(2)->create(['type' => EntryType::REQUEST])->sortBy('sequence')->last();
+
+        // An entry beyond the newest one is of tables that were made again since: all they hold is new...
+        $this->post('/telescope/telescope-api/requests?take=1&after='.($newest->sequence + 1))
+            ->assertSuccessful()
+            ->assertJsonCount(1, 'entries')
+            ->assertJsonExactFragment($newest->uuid, 'entries.0.id');
+
+        // ...while the newest one itself has nothing after it. The request above was recorded too.
+        $this->post('/telescope/telescope-api/requests?take=1&after='.EntryModel::query()->max('sequence'))
+            ->assertSuccessful()
+            ->assertJsonCount(0, 'entries');
     }
 
     public function test_an_unreadable_time_is_a_validation_error()

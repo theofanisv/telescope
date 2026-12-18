@@ -93,6 +93,12 @@ class DatabaseEntriesRepository implements Contract, ClearableRepository, Prunab
      */
     public function get($type, EntryQueryOptions $options)
     {
+        // An entry to ask after that is beyond the newest one is of tables that were made again since, and all that
+        // they hold is new...
+        if ($options->afterSequence && (int) $options->afterSequence > (int) $this->table('telescope_entries')->max('sequence')) {
+            $options = (clone $options)->afterSequence(null);
+        }
+
         $search = fn ($options, $each = false) => EntryModel::on($this->connection)
             ->withTelescopeOptions($type, $options, $each)
             ->take($options->limit)
