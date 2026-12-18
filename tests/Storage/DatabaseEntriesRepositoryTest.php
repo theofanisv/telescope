@@ -107,6 +107,27 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
         $this->assertSame('missing-id', $failedUpdates->first()->uuid);
     }
 
+    public function test_a_tag_that_is_already_stored_does_not_cost_an_entry_its_other_tags()
+    {
+        $repository = new DatabaseEntriesRepository('testbench');
+
+        $tags = fn ($entry) => DB::table('telescope_entries_tags')->where('entry_uuid', $entry->uuid)->orderBy('tag')->pluck('tag')->all();
+
+        // Two tags that are one to the database, as "Login" and "login" are where it ignores case...
+        $entry = (new IncomingEntry([]))->batchId((string) Str::uuid())->type(EntryType::JOB);
+        $entry->tags = ['b', 'a', 'a'];
+
+        $other = (new IncomingEntry([]))->batchId($entry->batchId)->type(EntryType::LOG)->tags(['c']);
+
+        $repository->store(collect([$entry, $other]));
+
+        $this->assertSame([['a', 'b'], ['c']], [$tags($entry), $tags($other)]);
+
+        $repository->update(collect([(new EntryUpdate($entry->uuid, EntryType::JOB, []))->addTags(['d', 'b'])]));
+
+        $this->assertSame(['a', 'b', 'd'], $tags($entry));
+    }
+
     public function test_prune_orders_deletes_to_avoid_deadlocks()
     {
         EntryModelFactory::new()->create(['created_at' => now()->subDays(2)]);
