@@ -93,10 +93,36 @@ class DatabaseEntriesRepository implements Contract, ClearableRepository, Prunab
      */
     public function get($type, EntryQueryOptions $options)
     {
-        return EntryModel::on($this->connection)
-            ->withTelescopeOptions($type, $options)
+        $search = fn ($options, $each = false) => EntryModel::on($this->connection)
+            ->withTelescopeOptions($type, $options, $each)
             ->take($options->limit)
-            ->orderByDesc('sequence')
+            ->orderByDesc('sequence');
+
+        // A tag that very many entries have would have the database visit every one of them. So a tag is first
+        // looked for among the newest thousand entries of the type: each of them is asked for its own tags, and
+        // only the content of those found is read...
+        $thousandth = $options->tag && $options->limit > 0 && ! $options->recorded && $type !== EntryType::EXCEPTION
+            ? $this->table('telescope_entries')
+                ->where('type', $type)
+                ->where('should_display_on_index', true)
+                ->when($options->beforeSequence, fn ($query, $before) => $query->where('sequence', '<', $before))
+                ->orderByDesc('sequence')
+                ->skip(999)
+                ->value('sequence')
+            : null;
+
+        $newest = $thousandth
+            ? $search((clone $options)->afterSequence(max($thousandth - 1, $options->afterSequence)), true)
+                ->where('should_display_on_index', true)
+                ->pluck('sequence')
+            : collect();
+
+        // ...and all the entries are searched only when those hold too few, and an older one may have it too.
+        $entries = $thousandth && ($newest->count() >= $options->limit || $options->afterSequence >= $thousandth - 1)
+            ? EntryModel::on($this->connection)->whereIn('sequence', $newest)->orderByDesc('sequence')
+            : $search($options);
+
+        return $entries
             ->get()->reject(function ($entry) {
                 return ! is_array($entry->content);
             })->map(function ($entry) {

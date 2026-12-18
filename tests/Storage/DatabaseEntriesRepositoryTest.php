@@ -12,6 +12,7 @@ use Laravel\Telescope\EntryUpdate;
 use Laravel\Telescope\IncomingEntry;
 use Laravel\Telescope\IncomingExceptionEntry;
 use Laravel\Telescope\Storage\DatabaseEntriesRepository;
+use Laravel\Telescope\Storage\EntryModel;
 use Laravel\Telescope\Storage\EntryQueryOptions;
 use Laravel\Telescope\Tests\FeatureTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -67,12 +68,12 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
             }, $tags));
         }
 
-        $found = (new DatabaseEntriesRepository('testbench'))
-            ->get(null, (new EntryQueryOptions)->tag($search))
-            ->map(fn ($entry) => $entry->content['name'])
-            ->sort()->values()->all();
+        $names = fn ($entries) => $entries->map(fn ($entry) => $entry->content['name'])->sort()->values()->all();
 
-        $this->assertSame($expected, $found);
+        $this->assertSame($expected, $names((new DatabaseEntriesRepository('testbench'))->get(null, (new EntryQueryOptions)->tag($search))));
+
+        // ...and the same entries when each one is asked for its own tags, as the newest of a type are.
+        $this->assertSame($expected, $names(EntryModel::on('testbench')->withTelescopeOptions(null, (new EntryQueryOptions)->tag($search), true)->get()));
     }
 
     public static function patternSearchProvider()
@@ -133,12 +134,12 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
         config(['database.connections.application' => ['driver' => 'sqlite', 'database' => ':memory:']]);
         config(['database.default' => 'application']);
 
-        $found = (new DatabaseEntriesRepository('testbench'))
-            ->get(null, (new EntryQueryOptions)->tag($search))
-            ->map(fn ($entry) => $entry->content['name'])
-            ->sort()->values()->all();
+        $names = fn ($entries) => $entries->map(fn ($entry) => $entry->content['name'])->sort()->values()->all();
 
-        $this->assertSame($expected, $found);
+        $this->assertSame($expected, $names((new DatabaseEntriesRepository('testbench'))->get(null, (new EntryQueryOptions)->tag($search))));
+
+        // ...and the same entries when each one is asked for its own tags, as the newest of a type are.
+        $this->assertSame($expected, $names(EntryModel::on('testbench')->withTelescopeOptions(null, (new EntryQueryOptions)->tag($search), true)->get()));
     }
 
     public function test_a_pattern_that_more_entries_match_than_are_looked_up_finds_them_all()
@@ -179,6 +180,67 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
         // ...while the few that a narrower pattern matches are named to the database, without the pattern.
         $this->assertSame(['bulk' => 15], $names('bulk:10*'));
         $this->assertStringNotContainsString(' like ', $listed());
+    }
+
+    public function test_a_tag_is_searched_among_the_newest_thousand_entries_of_its_type_first()
+    {
+        // Of 1005 requests the newest thousand are those from 6 on. Three older ones and the two newest have the tag...
+        collect(range(1, 1005))->chunk(100)->each(fn ($sequences) => DB::table('telescope_entries')->insert(
+            $sequences->map(fn ($sequence) => [
+                'sequence' => $sequence,
+                'uuid' => (string) Str::uuid(),
+                'batch_id' => (string) Str::uuid(),
+                'type' => 'request',
+                'content' => '[]',
+                'created_at' => now(),
+            ])->all()
+        ));
+
+        DB::table('telescope_entries_tags')->insert(
+            DB::table('telescope_entries')->whereIn('sequence', [1, 2, 3, 1004, 1005])->pluck('uuid')->map(fn ($uuid) => ['entry_uuid' => $uuid, 'tag' => 'x'])->all()
+        );
+
+        DB::connection('testbench')->enableQueryLog();
+
+        // ...and a search gives the entries it found, and whether it went on to search among all the entries.
+        $search = function ($options, $type = 'request') {
+            DB::connection('testbench')->flushQueryLog();
+
+            return [
+                (new DatabaseEntriesRepository('testbench'))->get($type, $options->tag('x'))->map(fn ($entry) => (int) $entry->sequence)->all(),
+                collect(DB::connection('testbench')->getQueryLog())->contains(fn ($query) => str_contains($query['query'], '"uuid" in (select')),
+            ];
+        };
+
+        $options = fn () => new EntryQueryOptions;
+
+        $this->assertSame([[1005, 1004], false], $search($options()->limit(2)));
+        $this->assertSame([[1005, 1004, 3], true], $search($options()->limit(3)));
+        $this->assertSame([[1005, 1004, 3, 2, 1], true], $search($options()->limit(-1)));
+
+        // A page of older entries looks among the thousand before it...
+        $this->assertSame([[1004], false], $search($options()->limit(1)->beforeSequence(1005)));
+        $this->assertSame([[3], false], $search($options()->limit(1)->beforeSequence(1003)));
+        $this->assertSame([[3, 2], true], $search($options()->limit(2)->beforeSequence(1004)));
+
+        // ...and when all the entries after another are among the thousand, what those hold is all there is.
+        $this->assertSame([[1005], false], $search($options()->limit(5)->afterSequence(1004)));
+        $this->assertSame([[1005, 1004], false], $search($options()->limit(5)->afterSequence(5)));
+        $this->assertSame([[1005, 1004], true], $search($options()->limit(5)->afterSequence(4)));
+        $this->assertSame([[1005, 1004], false], $search($options()->limit(2)->afterSequence(2)));
+
+        // A search by time has its own bounds, and a tag search lists the earlier occurrences of an exception.
+        $this->assertSame([[1005, 1004], true], $search($options()->limit(2)->recorded(now()->format('Y-m-d'))));
+
+        // A list without a search stays the one query it was.
+        DB::connection('testbench')->flushQueryLog();
+        (new DatabaseEntriesRepository('testbench'))->get('request', $options()->limit(2));
+        $this->assertCount(1, DB::connection('testbench')->getQueryLog());
+
+        DB::table('telescope_entries')->update(['type' => EntryType::EXCEPTION]);
+        DB::table('telescope_entries')->where('sequence', 1005)->update(['should_display_on_index' => false]);
+
+        $this->assertSame([[1005], true], $search($options()->limit(1), EntryType::EXCEPTION));
     }
 
     public static function timeSearchProvider()
