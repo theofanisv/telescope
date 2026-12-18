@@ -75,6 +75,112 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
         $this->assertSame($expected, $found);
     }
 
+    public static function patternSearchProvider()
+    {
+        $all = ['deeper', 'home', 'lookalike', 'model', 'none', 'order', 'other', 'payment', 'slashtag'];
+
+        return [
+            'A tag that starts with the text' => ['order:123*', ['order', 'payment']],
+            'A tag that ends with the text' => ['*:200', ['home', 'order', 'other']],
+            'A part of a path' => ['orders/123', ['order']],
+            'A part of a path, with a star after it' => ['orders/1*', ['order']],
+            'A part of a path, with a star in it' => ['shop-*/123456', ['order', 'payment']],
+            'A path, whole' => ['/api/shop-orders/999', ['other']],
+            'The home page' => ['/', ['home']],
+            'A path from its start, written with its star' => ['/api/shop-*', ['deeper', 'order', 'other', 'payment']],
+            'A path that ends with the text, written with its star' => ['*/123456', ['order']],
+            'A tag with a slash that is not a path, by its start' => ['jobs/night', ['slashtag']],
+            'A path without a part' => ['/* & !-payments/', ['deeper', 'home', 'order', 'other']],
+            'Without the tags like a pattern' => ['!order:*', ['deeper', 'home', 'lookalike', 'model', 'none', 'slashtag']],
+            'A pattern or a tag' => ['*:404, App\Models\User:1', ['model', 'payment']],
+            'A pattern no tag is like' => ['nothing*', []],
+            'Without a pattern no tag is like' => ['!nothing*', $all],
+            'A backslash is itself' => ['App\Models\User*', ['model']],
+            'An underscore, a percent and an exclamation mark are themselves' => ['a_b%c!d[*', ['model']],
+        ];
+    }
+
+    /**
+     * @dataProvider patternSearchProvider
+     */
+    #[DataProvider('patternSearchProvider')]
+    public function test_get_filters_by_a_search_with_a_pattern($search, $expected)
+    {
+        $entries = [
+            'order' => ['/api/shop-orders/123456', 'order:123456', 'status:200'],
+            'payment' => ['/api/shop-payments/123456/pay', 'order:123456', 'status:404'],
+            'other' => ['/api/shop-orders/999', 'order:999', 'status:200'],
+            'deeper' => ['/api/shop-orders/999/items'],
+            'home' => ['/', 'status:200'],
+            'model' => ['App\Models\User:1', 'a_b%c!d[e]'],
+            // Each of its tags is one of those above with a single character changed...
+            'lookalike' => ['App\Models\Usher:2', 'axb%c!d[e]', 'a_bxc!d[e]', 'a_b%cd[e]'],
+            'slashtag' => ['jobs/nightly'],
+            'none' => [],
+        ];
+
+        $sequence = 0;
+
+        foreach ($entries as $name => $tags) {
+            $entry = EntryModelFactory::new()->create(['sequence' => ++$sequence, 'content' => ['name' => $name]]);
+
+            DB::table('telescope_entries_tags')->insert(array_map(function ($tag) use ($entry) {
+                return ['entry_uuid' => $entry->uuid, 'tag' => $tag];
+            }, $tags));
+        }
+
+        // Telescope's entries are often kept apart from the application's own connection...
+        config(['database.connections.application' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+        config(['database.default' => 'application']);
+
+        $found = (new DatabaseEntriesRepository('testbench'))
+            ->get(null, (new EntryQueryOptions)->tag($search))
+            ->map(fn ($entry) => $entry->content['name'])
+            ->sort()->values()->all();
+
+        $this->assertSame($expected, $found);
+    }
+
+    public function test_a_pattern_that_more_entries_match_than_are_looked_up_finds_them_all()
+    {
+        EntryModelFactory::new()->create(['sequence' => 1, 'content' => ['name' => 'other']]);
+
+        collect(range(2, 1003))->chunk(100)->each(function ($sequences) {
+            $entries = $sequences->map(fn ($sequence) => [
+                'sequence' => $sequence,
+                'uuid' => (string) Str::uuid(),
+                'batch_id' => (string) Str::uuid(),
+                'type' => 'request',
+                'content' => '{"name":"bulk"}',
+                'created_at' => now(),
+            ]);
+
+            DB::table('telescope_entries')->insert($entries->all());
+
+            DB::table('telescope_entries_tags')->insert($entries->map(fn ($entry) => [
+                'entry_uuid' => $entry['uuid'],
+                'tag' => 'bulk:'.$entry['sequence'],
+            ])->all());
+        });
+
+        $names = fn ($search) => (new DatabaseEntriesRepository('testbench'))
+            ->get(null, (new EntryQueryOptions)->tag($search)->limit(2000))
+            ->map(fn ($entry) => $entry->content['name'])
+            ->countBy()->all();
+
+        $listed = fn () => last(DB::connection('testbench')->getQueryLog())['query'];
+
+        DB::connection('testbench')->enableQueryLog();
+
+        $this->assertSame(['bulk' => 1002], $names('bulk:*'));
+        $this->assertStringContainsString(' like ', $listed());
+        $this->assertSame(['other' => 1], $names('!bulk:*'));
+
+        // ...while the few that a narrower pattern matches are named to the database, without the pattern.
+        $this->assertSame(['bulk' => 15], $names('bulk:10*'));
+        $this->assertStringNotContainsString(' like ', $listed());
+    }
+
     public static function timeSearchProvider()
     {
         $all = ['stored late', 'today', 'midnight', 'evening', 'after', 'end', 'start', 'before', 'noon', 'stored early'];

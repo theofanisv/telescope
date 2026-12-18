@@ -352,7 +352,7 @@ export default {
                         class="form-control w-100"
                         id="searchInput"
                         placeholder="Search tags: a &amp; b, c &amp; !d"
-                        title="Use &amp; between tags an entry must all have, a comma between alternatives and ! before a tag it must not have. Example: entrance &amp; status:4xx, status:5xx &amp; !Auth:1"
+                        title="Use &amp; between tags an entry must all have, a comma between alternatives and ! before a tag it must not have. Example: entrance &amp; status:4xx, status:5xx &amp; !Auth:1. A * stands for any text (Auth:4*). A tag with a / is a request's path (/users/5), or a part of one (users/5)."
                         v-model="tag"
                         @input.stop="search"
                     />

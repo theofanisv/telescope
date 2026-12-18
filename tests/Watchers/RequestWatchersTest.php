@@ -3,6 +3,7 @@
 namespace Laravel\Telescope\Tests\Watchers;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
@@ -53,6 +54,29 @@ class RequestWatchersTest extends FeatureTestCase
         $this->assertSame('GET', $entry->content['method']);
         $this->assertSame(404, $entry->content['response_status']);
         $this->assertSame('/whatever', $entry->content['uri']);
+    }
+
+    public function test_request_watcher_tags_a_request_with_its_path()
+    {
+        Route::get('/emails/{id}', function () {
+            return 'ok';
+        });
+
+        $long = '/'.str_repeat('κ', 300);
+
+        $this->get('/emails/42?page=2')->assertSuccessful();
+        $this->get('/');
+        $this->get($long);
+        $this->get("/\xff\xfe/x");
+        // The home page as a server hands it over when the address names the front controller...
+        $this->call('GET', '/index.php?page=2', [], [], [], ['SCRIPT_NAME' => '/index.php', 'SCRIPT_FILENAME' => '/app/public/index.php']);
+
+        // Without the query string, no longer than the column that holds it, and text the database accepts...
+        $tags = $this->loadTelescopeEntries()->map(function ($entry) {
+            return DB::table('telescope_entries_tags')->where('entry_uuid', $entry->getKey())->pluck('tag')->all();
+        });
+
+        $this->assertSame([['/emails/42'], ['/'], [mb_substr($long, 0, 255)], ['/??/x'], ['/']], $tags->all());
     }
 
     public function test_request_watcher_hides_password()

@@ -112,6 +112,8 @@ class EntryModel extends Model
      *
      * An "&" separates the tags an entry must all have and a "," separates alternatives: "a & b, c".
      * A "!" in front of a tag asks for the entries without it: "a & !b".
+     * A "*" in a tag stands for any text, and a tag with a "/" is a request's path, or a part of one unless it
+     * starts with the "/" or a "*": "Auth:4*", "/orders/12", "orders/12".
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @param  \Laravel\Telescope\Storage\EntryQueryOptions  $options
@@ -120,7 +122,37 @@ class EntryModel extends Model
     protected function whereTag($query, EntryQueryOptions $options)
     {
         $query->when($options->tag, function ($query, $tag) {
-            $tagged = fn ($tags) => fn ($query) => $query->select('entry_uuid')->from('telescope_entries_tags')->whereIn('tag', $tags);
+            $tagged = function ($tags) use ($query) {
+                // A tag with a "/" is a part of a path, or the start of a tag, unless it starts with the "/" or a "*"...
+                $part = fn ($tag) => str_contains($tag, '/') && ! in_array($tag[0], ['/', '*']);
+
+                [$like, $tags] = collect($tags)->partition(fn ($tag) => str_contains($tag, '*') || $part($tag));
+
+                if ($like->isEmpty()) {
+                    return fn ($query) => $query->select('entry_uuid')->from('telescope_entries_tags')->whereIn('tag', $tags->all());
+                }
+
+                // ...and a "*" stands for any text.
+                $like = $like
+                    ->flatMap(fn ($tag) => $part($tag) ? ['/*'.$tag.'*', $tag.'*'] : [$tag])
+                    ->map(fn ($tag) => strtr($tag, ['!' => '!!', '%' => '!%', '_' => '!_', '[' => '![', '*' => '%']));
+
+                $having = fn ($query) => $query
+                    ->select('entry_uuid')
+                    ->from('telescope_entries_tags')
+                    ->where(function ($query) use ($tags, $like) {
+                        $query->whereIn('tag', $tags->all());
+
+                        $like->each(fn ($pattern) => $query->orWhereRaw("tag like ? escape '!'", [$pattern]));
+                    });
+
+                // A database cannot tell how many tags are like a pattern. Expecting many, it reads the entries one by
+                // one until it has a page of them: all of them when few match. So the entries that match are looked
+                // up first and named to it, unless they are many...
+                $uuids = $having($query->getQuery()->newQuery())->limit(1001)->pluck('entry_uuid');
+
+                return $uuids->count() > 1000 ? $having : $uuids->all();
+            };
 
             collect(explode('&', $tag))
                 ->map(function ($group) {
