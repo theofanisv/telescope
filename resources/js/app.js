@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import Base from './base';
 import axios from 'axios';
 import Routes from './routes';
+import keepSearchTime from './keepSearchTime';
 import { createRouter, createWebHistory } from 'vue-router';
 import VueJsonPretty from 'vue-json-pretty';
 import 'vue-json-pretty/lib/styles.css';
@@ -40,6 +41,8 @@ const router = createRouter({
     routes: Routes,
     history: createWebHistory(routerBasePath),
 });
+
+keepSearchTime(router);
 
 const app = createApp({
     data() {

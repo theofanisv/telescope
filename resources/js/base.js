@@ -57,6 +57,13 @@ export default {
         },
 
         /**
+         * The minute of the given time by the application's clock, as a search by time reads it.
+         */
+        minuteOf(time) {
+            return moment(time).format('YYYY-MM-DD HH:mm');
+        },
+
+        /**
          * Truncate the given string.
          */
         truncate(string, length = 70) {
