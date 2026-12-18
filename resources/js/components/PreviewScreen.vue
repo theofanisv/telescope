@@ -245,7 +245,7 @@ export default {
                                         name: resource,
                                         query: { tag: tag },
                                     }"
-                                    class="badge badge-info mr-1"
+                                    class="badge badge-info mr-1 text-wrap text-break text-left"
                                 >
                                     {{ tag }}
                                 </router-link>
