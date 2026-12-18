@@ -227,7 +227,13 @@ class DatabaseEntriesRepository implements Contract, ClearableRepository, Prunab
         try {
             $this->table('telescope_entries_tags')->insert($tags);
         } catch (UniqueConstraintViolationException $e) {
-            // Ignore tags that already exist...
+            // A tag that already exists refuses the whole chunk, so its tags are stored one by one: alone,
+            // only that tag is refused...
+            if (count($tags) > 1) {
+                foreach ($tags as $tag) {
+                    $this->insertChunkOfTags([$tag]);
+                }
+            }
         }
     }
 
@@ -277,18 +283,14 @@ class DatabaseEntriesRepository implements Contract, ClearableRepository, Prunab
     protected function updateTags($entry)
     {
         if (! empty($entry->tagsChanges['added'])) {
-            try {
-                $this->table('telescope_entries_tags')->insert(
-                    collect($entry->tagsChanges['added'])->map(function ($tag) use ($entry) {
-                        return [
-                            'entry_uuid' => $entry->uuid,
-                            'tag' => $tag,
-                        ];
-                    })->toArray()
-                );
-            } catch (UniqueConstraintViolationException $e) {
-                // Ignore tags that already exist...
-            }
+            $this->insertChunkOfTags(
+                collect($entry->tagsChanges['added'])->map(function ($tag) use ($entry) {
+                    return [
+                        'entry_uuid' => $entry->uuid,
+                        'tag' => $tag,
+                    ];
+                })->toArray()
+            );
         }
 
         collect($entry->tagsChanges['removed'])->each(function ($tag) use ($entry) {
