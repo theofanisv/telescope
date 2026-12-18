@@ -74,6 +74,25 @@ class RouteTest extends FeatureTestCase
             ->assertJsonExactFragment($entry->batch_id, 'entries.0.batch_id');
     }
 
+    public function test_list_of_entries_recorded_at_a_time()
+    {
+        $then = EntryModelFactory::new()->create(['type' => EntryType::REQUEST, 'created_at' => '2026-03-01 13:32:10']);
+        EntryModelFactory::new()->create(['type' => EntryType::REQUEST, 'created_at' => '2026-03-01 13:33:00']);
+
+        $this->post('/telescope/telescope-api/requests?time='.urlencode('2026-03-01 13:32'))
+            ->assertSuccessful()
+            ->assertJsonCount(1, 'entries')
+            ->assertJsonExactFragment($then->uuid, 'entries.0.id');
+    }
+
+    public function test_an_unreadable_time_is_a_validation_error()
+    {
+        $this->postJson('/telescope/telescope-api/requests?time=yesterday')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('time')
+            ->assertJsonPath('message', fn ($message) => str_starts_with($message, 'The time must be'));
+    }
+
     private function registerAssertJsonExactFragmentMacro()
     {
         $assertion = function ($expected, $key) {

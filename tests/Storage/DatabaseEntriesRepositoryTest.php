@@ -2,8 +2,10 @@
 
 namespace Laravel\Telescope\Tests\Storage;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Telescope\Database\Factories\EntryModelFactory;
 use Laravel\Telescope\EntryType;
 use Laravel\Telescope\EntryUpdate;
@@ -71,6 +73,146 @@ class DatabaseEntriesRepositoryTest extends FeatureTestCase
             ->sort()->values()->all();
 
         $this->assertSame($expected, $found);
+    }
+
+    public static function timeSearchProvider()
+    {
+        $all = ['stored late', 'today', 'midnight', 'evening', 'after', 'end', 'start', 'before', 'noon', 'stored early'];
+
+        return [
+            'A day' => ['2026-03-01', ['stored late', 'evening', 'after', 'end', 'start', 'before', 'noon']],
+            'An hour' => ['2026-03-01 13', ['stored late', 'after', 'end', 'start', 'before']],
+            'A minute' => ['2026-03-01 13:32', ['stored late', 'end', 'start']],
+            'A second' => ['2026-03-01 13:32:59', ['end']],
+            'A minute with a T' => ['2026-03-01T13:32', ['stored late', 'end', 'start']],
+            'A period ends with its last minute' => ['2026-03-01 13:33 - 2026-03-01 15:00', ['evening', 'after']],
+            'A period that ends on the day it starts' => ['2026-03-01 13:33 - 15:00', ['evening', 'after']],
+            'A period between an hour and a minute' => ['2026-03-01 13 - 13:32', ['stored late', 'end', 'start', 'before']],
+            'A period of days' => ['2026-03-01 - 2026-03-02', $all],
+            'A minute of today' => ['10:15', ['today', 'stored early']],
+            'Hours of today' => ['00 - 10', ['today', 'midnight', 'stored early']],
+            'Hours written with one digit' => ['9 - 10', ['today', 'stored early']],
+            'A day without entries' => ['2026-03-03', []],
+            'A minute and a tag' => ['2026-03-01 13:32', ['start'], 'a'],
+            'No time' => [' ', $all],
+        ];
+    }
+
+    /**
+     * @dataProvider timeSearchProvider
+     */
+    #[DataProvider('timeSearchProvider')]
+    public function test_get_filters_by_a_time_search($time, $expected, $tag = null)
+    {
+        Carbon::setTestNow('2026-03-02 11:00:00');
+
+        // The first was stored before entries of an earlier time and the last after entries of a later one...
+        $entries = [
+            'stored early' => '2026-03-02 10:15:30',
+            'noon' => '2026-03-01 12:00:00',
+            'before' => '2026-03-01 13:31:59',
+            'start' => '2026-03-01 13:32:00',
+            'end' => '2026-03-01 13:32:59',
+            'after' => '2026-03-01 13:33:00',
+            'evening' => '2026-03-01 15:00:30',
+            'midnight' => '2026-03-02 00:00:00',
+            'today' => '2026-03-02 10:15:00',
+            'stored late' => '2026-03-01 13:32:30',
+        ];
+
+        $sequence = 0;
+
+        foreach ($entries as $name => $recordedAt) {
+            $entry = EntryModelFactory::new()->create([
+                'sequence' => ++$sequence, 'created_at' => $recordedAt, 'content' => ['name' => $name],
+            ]);
+
+            if (in_array($name, ['start', 'evening'])) {
+                DB::table('telescope_entries_tags')->insert(['entry_uuid' => $entry->uuid, 'tag' => 'a']);
+            }
+        }
+
+        // Telescope's entries are often kept apart from the application's own connection...
+        config(['database.connections.application' => ['driver' => 'sqlite', 'database' => ':memory:']]);
+        config(['database.default' => 'application']);
+
+        $found = (new DatabaseEntriesRepository('testbench'))
+            ->get(null, (new EntryQueryOptions)->tag($tag)->recorded($time))
+            ->map(fn ($entry) => $entry->content['name'])
+            ->all();
+
+        $this->assertSame($expected, $found);
+    }
+
+    public static function unreadableTimeProvider()
+    {
+        return [
+            'Words' => ['yesterday'],
+            'A day that does not exist' => ['2026-02-30'],
+            'An hour past the day' => ['2026-03-01 24'],
+            'A minute past the hour' => ['13:60'],
+            'A second past the minute' => ['13:00:60'],
+            'A month' => ['2026-03'],
+            'A period without an end' => ['13:00 -'],
+            'A period that ends before it starts' => ['2026-03-01 15:00 - 2026-03-01 13:00'],
+            'A period that ends as it starts' => ['13:01 - 13:00'],
+            'A time among tags' => ['2026-03-01 13:32 & slow'],
+        ];
+    }
+
+    /**
+     * @dataProvider unreadableTimeProvider
+     */
+    #[DataProvider('unreadableTimeProvider')]
+    public function test_an_unreadable_time_is_refused($time)
+    {
+        $this->expectException(ValidationException::class);
+
+        (new EntryQueryOptions)->recorded($time);
+    }
+
+    public function test_a_time_is_read_by_the_applications_clock()
+    {
+        $zone = date_default_timezone_get();
+
+        // Half past one at night on the 2nd in Athens, while it is still the 1st in UTC...
+        date_default_timezone_set('Europe/Athens');
+        Carbon::setTestNow(Carbon::parse('2026-03-01 23:30:00', 'UTC'));
+
+        try {
+            $this->assertSame(
+                ['2026-03-02 01:15:00', '2026-03-02 01:16:00'],
+                (new EntryQueryOptions)->recorded('01:15')->recorded
+            );
+
+            // A reading stays as it is written, also in the hour that clock skipped at the end of March...
+            $this->assertSame(
+                ['2026-03-29 02:00:00', '2026-03-29 03:31:00'],
+                (new EntryQueryOptions)->recorded('2026-03-29 02:00 - 03:30')->recorded
+            );
+        } finally {
+            date_default_timezone_set($zone);
+        }
+    }
+
+    public function test_a_time_search_lists_the_earlier_occurrences_of_an_exception()
+    {
+        $occurrence = ['type' => EntryType::EXCEPTION, 'family_hash' => 'same'];
+
+        EntryModelFactory::new()->create($occurrence + [
+            'sequence' => 1, 'created_at' => '2026-03-01 13:32:10', 'should_display_on_index' => false, 'content' => ['name' => 'earlier'],
+        ]);
+        EntryModelFactory::new()->create($occurrence + [
+            'sequence' => 2, 'created_at' => '2026-03-02 09:00:00', 'content' => ['name' => 'latest'],
+        ]);
+
+        $found = fn ($options) => (new DatabaseEntriesRepository('testbench'))
+            ->get(EntryType::EXCEPTION, $options)
+            ->map(fn ($entry) => $entry->content['name'])
+            ->all();
+
+        $this->assertSame(['latest'], $found(new EntryQueryOptions));
+        $this->assertSame(['earlier'], $found((new EntryQueryOptions)->recorded('2026-03-01 13:32')));
     }
 
     public function test_find_entry_by_uuid()

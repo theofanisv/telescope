@@ -13,6 +13,11 @@ export default {
          * Show the time ago format for the given time.
          */
         timeAgo(time) {
+            // In a search by time the clock reading says more than its distance from now...
+            if (this.$route && this.$route.query.time) {
+                return moment(time).format('YYYY-MM-DD HH:mm:ss');
+            }
+
             moment.updateLocale('en', {
                 relativeTime: {
                     future: 'in %s',

@@ -4,6 +4,7 @@ namespace Laravel\Telescope\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Telescope\Console\Concerns\FormatsOutput;
 use Laravel\Telescope\Contracts\EntriesRepository;
 use Laravel\Telescope\EntryType;
@@ -24,6 +25,7 @@ class ListCommand extends Command
     protected $signature = 'telescope:list
         {type? : Entry type (omit or pass an invalid type to list the valid ones)}
         {--tag= : Filter by tags (\'a & b\' has both, \'a, b\' has either, \'!a\' lacks it)}
+        {--time= : Filter by time (\'2026-03-01 13:32\' is that minute, \'13:00 - 15:00\' a period of today)}
         {--batch= : Filter by batch ID}
         {--family= : Filter by family hash}
         {--limit=20 : Max entries to show}
@@ -58,7 +60,15 @@ class ListCommand extends Command
                 return 1;
             }
 
-            $entries = collect($storage->get($type, $this->queryOptions($limit)));
+            try {
+                $options = $this->queryOptions($limit);
+            } catch (ValidationException $e) {
+                $this->error($e->getMessage());
+
+                return 1;
+            }
+
+            $entries = collect($storage->get($type, $options));
 
             if ($this->option('json')) {
                 $this->line($this->jsonBlock($entries->all()));
@@ -94,10 +104,22 @@ class ListCommand extends Command
     {
         return (new EntryQueryOptions)
             ->tag($this->option('tag'))
+            ->recorded($this->option('time'))
             ->batchId($this->option('batch'))
             ->familyHash($this->option('family'))
             ->beforeSequence($this->option('before'))
             ->limit($limit);
+    }
+
+    /**
+     * Format when an entry was recorded: as its clock reading in a search by time, as its age otherwise.
+     *
+     * @param  \Carbon\CarbonInterface  $date
+     * @return string
+     */
+    protected function humanTime($date): string
+    {
+        return $this->option('time') ? $date->toDateTimeString() : $date->diffForHumans();
     }
 
     /**
