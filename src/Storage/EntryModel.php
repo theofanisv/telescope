@@ -231,6 +231,10 @@ class EntryModel extends Model
             return $query->where('sequence', '<', $beforeSequence);
         });
 
+        $query->when($options->afterSequence, function ($query, $afterSequence) {
+            return $query->where('sequence', '>', $afterSequence);
+        });
+
         return $this;
     }
 

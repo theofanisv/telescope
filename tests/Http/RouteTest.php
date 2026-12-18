@@ -85,6 +85,16 @@ class RouteTest extends FeatureTestCase
             ->assertJsonExactFragment($then->uuid, 'entries.0.id');
     }
 
+    public function test_list_of_entries_stored_after_another()
+    {
+        [$first, $second, $third] = EntryModelFactory::new()->count(3)->create(['type' => EntryType::REQUEST])->sortBy('sequence')->values();
+
+        $this->post('/telescope/telescope-api/requests?after='.$second->sequence)
+            ->assertSuccessful()
+            ->assertJsonCount(1, 'entries')
+            ->assertJsonExactFragment($third->uuid, 'entries.0.id');
+    }
+
     public function test_an_unreadable_time_is_a_validation_error()
     {
         $this->postJson('/telescope/telescope-api/requests?time=yesterday')

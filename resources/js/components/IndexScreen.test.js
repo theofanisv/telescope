@@ -167,6 +167,38 @@ describe('index screen', () => {
         wrapper.unmount();
     });
 
+    it('asks only for the entries after the newest one it shows, and for any while it shows none', async () => {
+        const router = createRouter({ history: createMemoryHistory(), routes });
+
+        await router.push({ path: '/requests', query: { tag: 'slow' } });
+
+        const wrapper = mount(IndexScreen, {
+            props: { resource: 'requests', title: 'Requests' },
+            global: { plugins: [router], mixins: [Base] },
+        });
+
+        // Nothing found yet: the poll has no entry to ask after...
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(axios.post.mock.calls[1][0]).toContain('?tag=slow&take=1');
+        expect(axios.post.mock.calls[1][0]).not.toContain('after=');
+
+        // ...and once the list has entries, it asks after its first.
+        axios.post.mockResolvedValue({
+            data: { status: 'enabled', entries: [{ id: 'b', sequence: 42, content: {} }, { id: 'a', sequence: 41, content: {} }] },
+        });
+
+        wrapper.vm.loadNewEntries();
+        await vi.advanceTimersByTimeAsync(0);
+
+        axios.post.mockResolvedValue({ data: { status: 'enabled', entries: [] } });
+        await vi.advanceTimersByTimeAsync(2500);
+
+        expect(axios.post.mock.calls.at(-1)[0]).toContain('?tag=slow&take=1&after=42&');
+
+        wrapper.unmount();
+    });
+
     it('lists every occurrence of an exception in a search by time, and one row for them without', async () => {
         const occurrence = (id, sequence) => ({
             id,
