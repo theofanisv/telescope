@@ -44,6 +44,13 @@ class EntryQueryOptions
     public $beforeSequence;
 
     /**
+     * The ID that all retrieved entries should be greater than.
+     *
+     * @var mixed
+     */
+    public $afterSequence;
+
+    /**
      * The list of UUIDs of entries tor retrieve.
      *
      * @var array|null
@@ -69,6 +76,7 @@ class EntryQueryOptions
                 ->batchId($request->batch_id)
                 ->uuids($request->uuids)
                 ->beforeSequence($request->before)
+                ->afterSequence($request->after)
                 ->tag($request->tag)
                 ->recorded($request->time)
                 ->familyHash($request->family_hash)
@@ -121,6 +129,19 @@ class EntryQueryOptions
     public function beforeSequence($id)
     {
         $this->beforeSequence = $id;
+
+        return $this;
+    }
+
+    /**
+     * Set the ID that all retrieved entries should be greater than.
+     *
+     * @param  mixed  $id
+     * @return $this
+     */
+    public function afterSequence($id)
+    {
+        $this->afterSequence = $id;
 
         return $this;
     }

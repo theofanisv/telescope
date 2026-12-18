@@ -188,6 +188,8 @@ export default {
                 axios.post(Telescope.basePath + '/telescope-api/' + this.resource +
                         '?tag=' + encodeURIComponent(this.$route.query.tag || '') +
                         '&take=1' +
+                        // Only what was stored after the newest entry shown is new: the server looks no further...
+                        (this.entries.length ? '&after=' + _.first(this.entries).sequence : '') +
                         '&family_hash=' + this.familyHash +
                         '&time=' + encodeURIComponent(this.$route.query.time || ''),
                         null, {signal}
