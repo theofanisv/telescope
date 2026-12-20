@@ -24,7 +24,7 @@ class ListCommand extends Command
      */
     protected $signature = 'telescope:list
         {type? : Entry type (omit or pass an invalid type to list the valid ones)}
-        {--tag= : Filter by tags (\'a & b\' has both, \'a, b\' has either, \'!a\' lacks it, \'a*\' starts with a, \'/users/5\' is a request\'s path, \'users/5\' a part of one)}
+        {--tag= : Filter by tags (\'a & b\' has both, \'a, b\' has either, \'!a\' lacks it, \'a*\' starts with a)}
         {--time= : Filter by time (\'2026-03-01 13:32\' is that minute, \'13:00 - 15:00\' a period of today)}
         {--batch= : Filter by batch ID}
         {--family= : Filter by family hash}
