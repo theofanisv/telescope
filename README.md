@@ -29,23 +29,19 @@ A search starts from the tags it has to find. When every part between `&` has a 
 
 In a shell, put the value in single quotes (`--tag='slow & !Auth:42'`): an interactive bash or zsh expands a `!` inside double quotes.
 
-**Search by a part of a tag, or by a URL**, in the same box and option:
+**Search by a part of a tag**, in the same box and option:
 
 | Search | Finds the entries |
 | --- | --- |
 | `Auth:4*` | with a tag that starts with `Auth:4` |
 | `*:42` | with a tag that ends with `:42` |
-| `/api/users/5` | of the requests to that path |
-| `/api/users/*` | of the requests whose path starts with `/api/users/` |
-| `users/5` | of the requests with `users/5` in their path, such as `/api/users/52/edit` |
-| `users/*/edit` | of the requests with `users/` and later `/edit` in their path |
-| `users/5 & !*/edit` | of the requests with `users/5` in their path, unless it ends with `/edit` |
+| `*Order*` | with a tag that has `Order` in it |
 
-A `*` stands for any text, in any term. Every request is tagged with its path, without the query string, and a term with a `/` is read as a path: the whole path when it starts with the `/`, the pattern as written when it starts with a `*`, and otherwise a part of a path, wherever it is. Such a part also finds any other tag that starts with it.
+A `*` stands for any text, in any term. A tag that contains a `*` cannot be searched for as it is, like one with a `&` or a `,`: a part of it beside that character finds it. The characters `%`, `_` and `\` stand for themselves.
 
-Only requests have that tag, and those recorded by an earlier version have none. It is the path as the client sent it, so a percent-encoded path is found by its encoded text, and it is cut at 255 characters. A tag that contains a `*` cannot be searched for as it is, like one with a `&` or a `,`: a part of it beside that character finds it. The characters `%`, `_` and `\` stand for themselves.
+On MySQL, a pattern whose text comes first (`Auth:4*`) reads only the tags that start with it, and one that starts with `*` reads every tag: nearly a second on a table of 2 million entries. A pattern that more than a thousand tags match is searched as a frequent tag is, which took up to 3 s there. These are the times of a search that goes through all the entries, which the newest ones often spare it: see below.
 
-A whole path is found as any tag is. On MySQL, a pattern whose text comes first (`Auth:4*`, `/api/users/*`) reads only the tags that start with it. A part of a path reads the path of every recorded request, and a pattern that starts with `*` every tag. On a table of 2 million entries, half of them requests, that took a quarter of a second for a part of a path and nearly a second for a leading `*`. A pattern that more than a thousand tags match is searched as a frequent tag is, which took up to 3 s there. These are the times of a search that goes through all the entries, which the newest ones often spare it: see below.
+Requests are not tagged with their path. `v5.29.0.3` tagged each request with it, and the tags it stored are found as any tag is, whole or with a `*`: `*users/5*` finds them, `users/5` no longer does.
 
 **Search by time**, in the dashboard's time field beside the search box and in `telescope:list --time=`:
 

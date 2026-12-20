@@ -113,8 +113,7 @@ class EntryModel extends Model
      *
      * An "&" separates the tags an entry must all have and a "," separates alternatives: "a & b, c".
      * A "!" in front of a tag asks for the entries without it: "a & !b".
-     * A "*" in a tag stands for any text, and a tag with a "/" is a request's path, or a part of one unless it
-     * starts with the "/" or a "*": "Auth:4*", "/orders/12", "orders/12".
+     * A "*" in a tag stands for any text: "Auth:4*".
      *
      * Asked for the entries that have a tag, a database may start from the tag and visit every entry that
      * has it. With $each, for a search among a few entries, each of them is asked whether it has the tag.
@@ -128,15 +127,10 @@ class EntryModel extends Model
     {
         $query->when($options->tag, function ($query, $tag) use ($each) {
             $tagged = function ($tags) use ($query, $each) {
-                // A tag with a "/" is a part of a path, or the start of a tag, unless it starts with the "/" or a "*"...
-                $part = fn ($tag) => str_contains($tag, '/') && ! in_array($tag[0], ['/', '*']);
+                [$like, $tags] = collect($tags)->partition(fn ($tag) => str_contains($tag, '*'));
 
-                [$like, $tags] = collect($tags)->partition(fn ($tag) => str_contains($tag, '*') || $part($tag));
-
-                // ...and a "*" stands for any text.
-                $like = $like
-                    ->flatMap(fn ($tag) => $part($tag) ? ['/*'.$tag.'*', $tag.'*'] : [$tag])
-                    ->map(fn ($tag) => strtr($tag, ['!' => '!!', '%' => '!%', '_' => '!_', '[' => '![', '*' => '%']));
+                // A "*" stands for any text.
+                $like = $like->map(fn ($tag) => strtr($tag, ['!' => '!!', '%' => '!%', '_' => '!_', '[' => '![', '*' => '%']));
 
                 $having = fn ($query) => $query
                     ->select('entry_uuid')
